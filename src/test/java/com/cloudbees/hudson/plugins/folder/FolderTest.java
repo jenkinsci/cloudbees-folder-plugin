@@ -503,14 +503,9 @@ class FolderTest {
         Folder folder1 = createFolder();
         FreeStyleProject project2 = folder1.createProject(FreeStyleProject.class, "project2");
 
-        HtmlAnchor anchor = findRenameAnchor(project1);
-        anchor.click();
-
-        anchor = findRenameAnchor(project2);
-        anchor.click();
-
-        anchor = findRenameAnchor(folder1); // Throws ElementNotFoundException before JENKINS-52164 fix
-        anchor.click();
+        assertRenameLinkValid(project1);
+        assertRenameLinkValid(project2);
+        assertRenameLinkValid(folder1); // Throws ElementNotFoundException before JENKINS-52164 fix
     }
 
     @Issue("JENKINS-63836")
@@ -597,12 +592,21 @@ class FolderTest {
                 Folder.class, "folder" + r.jenkins.getItems().size());
     }
 
-    private HtmlAnchor findRenameAnchor(AbstractItem item) throws Exception {
+    private void assertRenameLinkValid(AbstractItem item) throws Exception {
         JenkinsRule.WebClient w = r.createWebClient();
         HtmlPage page = w.goTo(item.getUrl());
-        String relativeUrl = r.contextPath + "/" + item.getUrl()
-                + item.getAction(RenameAction.class).getUrlName();
-        return page.getAnchorByHref(relativeUrl);
+        String urlName = item.getAction(RenameAction.class).getUrlName();
+        if (page.getElementById("side-panel") == null) {
+            // The new job page has no side panel; its actions are loaded from the context menu instead of anchors
+            String contextMenu = w.goTo(item.getUrl() + "contextMenu", "application/json")
+                    .getWebResponse()
+                    .getContentAsString();
+            assertThat(contextMenu, containsString(urlName));
+            w.goTo(item.getUrl() + urlName);
+            return;
+        }
+        String relativeUrl = r.contextPath + "/" + item.getUrl() + urlName;
+        page.getAnchorByHref(relativeUrl).click();
     }
 
     @Issue("SECURITY-3105")
