@@ -503,9 +503,14 @@ class FolderTest {
         Folder folder1 = createFolder();
         FreeStyleProject project2 = folder1.createProject(FreeStyleProject.class, "project2");
 
-        assertRenameLinkValid(project1);
-        assertRenameLinkValid(project2);
-        assertRenameLinkValid(folder1); // Throws ElementNotFoundException before JENKINS-52164 fix
+        HtmlAnchor anchor = findRenameAnchor(project1);
+        anchor.click();
+
+        anchor = findRenameAnchor(project2);
+        anchor.click();
+
+        anchor = findRenameAnchor(folder1); // Throws ElementNotFoundException before JENKINS-52164 fix
+        anchor.click();
     }
 
     @Issue("JENKINS-63836")
@@ -592,21 +597,27 @@ class FolderTest {
                 Folder.class, "folder" + r.jenkins.getItems().size());
     }
 
-    private void assertRenameLinkValid(AbstractItem item) throws Exception {
+    private HtmlAnchor findRenameAnchor(AbstractItem item) throws Exception {
         JenkinsRule.WebClient w = r.createWebClient();
         HtmlPage page = w.goTo(item.getUrl());
-        String urlName = item.getAction(RenameAction.class).getUrlName();
-        if (page.getElementById("side-panel") == null) {
-            // The new job page has no side panel; its actions are loaded from the context menu instead of anchors
-            String contextMenu = w.goTo(item.getUrl() + "contextMenu", "application/json")
-                    .getWebResponse()
-                    .getContentAsString();
-            assertThat(contextMenu, containsString(urlName));
-            w.goTo(item.getUrl() + urlName);
+        openOverflowMenu(page);
+        String relativeUrl = r.contextPath + "/" + item.getUrl()
+                + item.getAction(RenameAction.class).getUrlName();
+        return page.getAnchorByHref(relativeUrl);
+    }
+
+    /**
+     * Opens the app bar overflow menu so that its actions are rendered as anchors in the page.
+     */
+    private static void openOverflowMenu(HtmlPage page) throws Exception {
+        HtmlElement button = page.querySelector("[data-testid='app-bar-overflow-button']");
+        // TODO can be removed after baseline is above https://github.com/jenkinsci/jenkins/pull/27447
+        if (button == null) {
             return;
         }
-        String relativeUrl = r.contextPath + "/" + item.getUrl() + urlName;
-        page.getAnchorByHref(relativeUrl).click();
+        button.focus();
+        button.click();
+        page.getWebClient().waitForBackgroundJavaScript(5000);
     }
 
     @Issue("SECURITY-3105")
