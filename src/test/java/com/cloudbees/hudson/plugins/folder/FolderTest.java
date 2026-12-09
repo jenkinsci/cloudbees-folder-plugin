@@ -80,6 +80,7 @@ import org.htmlunit.html.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.jvnet.hudson.test.Actions;
 import org.jvnet.hudson.test.Issue;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.MockAuthorizationStrategy;
@@ -503,14 +504,9 @@ class FolderTest {
         Folder folder1 = createFolder();
         FreeStyleProject project2 = folder1.createProject(FreeStyleProject.class, "project2");
 
-        HtmlAnchor anchor = findRenameAnchor(project1);
-        anchor.click();
-
-        anchor = findRenameAnchor(project2);
-        anchor.click();
-
-        anchor = findRenameAnchor(folder1); // Throws ElementNotFoundException before JENKINS-52164 fix
-        anchor.click();
+        clickRename(project1);
+        clickRename(project2);
+        clickRename(folder1); // Throws ElementNotFoundException before JENKINS-52164 fix
     }
 
     @Issue("JENKINS-63836")
@@ -597,27 +593,10 @@ class FolderTest {
                 Folder.class, "folder" + r.jenkins.getItems().size());
     }
 
-    private HtmlAnchor findRenameAnchor(AbstractItem item) throws Exception {
+    private void clickRename(AbstractItem item) throws Exception {
         JenkinsRule.WebClient w = r.createWebClient();
         HtmlPage page = w.goTo(item.getUrl());
-        openOverflowMenu(page);
-        String relativeUrl = r.contextPath + "/" + item.getUrl()
-                + item.getAction(RenameAction.class).getUrlName();
-        return page.getAnchorByHref(relativeUrl);
-    }
-
-    /**
-     * Opens the app bar overflow menu so that its actions are rendered as anchors in the page.
-     */
-    private static void openOverflowMenu(HtmlPage page) throws Exception {
-        HtmlElement button = page.querySelector("[data-testid='app-bar-overflow-button']");
-        // TODO can be removed after baseline is above https://github.com/jenkinsci/jenkins/pull/27447
-        if (button == null) {
-            return;
-        }
-        button.focus();
-        button.click();
-        page.getWebClient().waitForBackgroundJavaScript(5000);
+        Actions.clickAction(page, item.getAction(RenameAction.class).getDisplayName());
     }
 
     @Issue("SECURITY-3105")
