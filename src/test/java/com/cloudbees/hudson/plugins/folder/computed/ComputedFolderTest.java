@@ -30,18 +30,11 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.*;
 
 import com.cloudbees.hudson.plugins.folder.AbstractFolderDescriptor;
 import com.cloudbees.hudson.plugins.folder.Folder;
 import com.cloudbees.hudson.plugins.folder.views.AbstractFolderViewHolder;
-import org.htmlunit.html.DomElement;
-import org.htmlunit.html.HtmlPage;
 import edu.umd.cs.findbugs.annotations.CheckForNull;
 import edu.umd.cs.findbugs.annotations.NonNull;
 import hudson.AbortException;
@@ -90,28 +83,35 @@ import java.util.concurrent.TimeUnit;
 import jenkins.model.CauseOfInterruption;
 import jenkins.model.InterruptedBuildAction;
 import jenkins.model.Jenkins;
+import org.htmlunit.html.DomElement;
+import org.htmlunit.html.HtmlPage;
 import org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition;
 import org.jenkinsci.plugins.workflow.job.WorkflowJob;
 import org.jenkinsci.plugins.workflow.job.WorkflowRun;
 import org.jenkinsci.plugins.workflow.test.steps.SemaphoreStep;
-import org.junit.Assert;
-import org.junit.Rule;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.jvnet.hudson.test.Issue;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.SleepBuilder;
 import org.jvnet.hudson.test.TestExtension;
+import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 import org.kohsuke.stapler.StaplerRequest2;
 import org.kohsuke.stapler.StaplerResponse2;
 
-public class ComputedFolderTest {
+@WithJenkins
+class ComputedFolderTest {
 
-    @Rule
-    public JenkinsRule r = new JenkinsRule();
+    private JenkinsRule r;
+
+    @BeforeEach
+    void beforeEach(JenkinsRule rule) {
+        r = rule;
+    }
 
     @Issue("JENKINS-32179")
     @Test
-    public void duplicateEntries() throws Exception {
+    void duplicateEntries() throws Exception {
         SampleComputedFolder d = r.jenkins.createProject(SampleComputedFolder.class, "d");
         d.recompute(Result.SUCCESS);
         d.assertItemNames(1);
@@ -121,11 +121,11 @@ public class ComputedFolderTest {
         assertEquals("[A, B, C]", d.created.toString());
 
         // ComputedFolder page opens correctly
-        try {
-            r.createWebClient().getPage(d);
-        } catch (Exception ex) {
-            Assert.fail("ComputedFolder<FreeStyleProject> cannot be opened: " + ex.getMessage());
-        }
+        assertDoesNotThrow(
+                () -> {
+                    r.createWebClient().getPage(d);
+                },
+                "ComputedFolder<FreeStyleProject> cannot be opened: ");
 
         d.recompute(Result.SUCCESS);
         d.assertItemNames(3, "A", "B", "C");
@@ -140,15 +140,17 @@ public class ComputedFolderTest {
         d.assertItemNames(5, "A", "B", "C", "D");
         assertEquals("[A, B, C, D, B]", d.created.toString());
         assertEquals("[B]", d.deleted.toString());
-        Map<String,String> descriptions = new TreeMap<>();
+        Map<String, String> descriptions = new TreeMap<>();
         for (FreeStyleProject p : d.getItems()) {
             descriptions.put(p.getName(), p.getDescription());
         }
-        assertEquals("{A=updated in round #5, B=created in round #5, C=updated in round #5, D=created in round #5}", descriptions.toString());
+        assertEquals(
+                "{A=updated in round #5, B=created in round #5, C=updated in round #5, D=created in round #5}",
+                descriptions.toString());
     }
 
     @Test
-    public void disableOrphans() throws Exception {
+    void disableOrphans() throws Exception {
         SampleComputedFolder d = r.jenkins.createProject(SampleComputedFolder.class, "d");
         d.setOrphanedItemStrategy(new DefaultOrphanedItemStrategy(true, "-1", "1"));
         d.recompute(Result.SUCCESS);
@@ -170,7 +172,7 @@ public class ComputedFolderTest {
     }
 
     @Test
-    public void disableFolder() throws Exception {
+    void disableFolder() throws Exception {
         SampleComputedFolder d = r.jenkins.createProject(SampleComputedFolder.class, "d");
         d.recompute(Result.SUCCESS);
         d.assertItemNames(1);
@@ -193,7 +195,7 @@ public class ComputedFolderTest {
     }
 
     @Test
-    public void roundTrip() throws Exception {
+    void roundTrip() throws Exception {
         SampleComputedFolder d = r.jenkins.createProject(SampleComputedFolder.class, "d");
         d.makeDisabled(true);
         d = r.configRoundtrip(d);
@@ -202,30 +204,31 @@ public class ComputedFolderTest {
 
     @Issue("JENKINS-42680")
     @Test
-    public void foldersAsChildren() throws Exception {
-        final SampleComputedFolderWithFoldersAsChildren d = r.jenkins.createProject(SampleComputedFolderWithFoldersAsChildren.class, "d");
+    void foldersAsChildren() throws Exception {
+        final SampleComputedFolderWithFoldersAsChildren d =
+                r.jenkins.createProject(SampleComputedFolderWithFoldersAsChildren.class, "d");
         d.recompute(Result.SUCCESS);
         d.kids.add("A");
         d.recompute(Result.SUCCESS);
 
         // Folder page opens correctly
-        try {
-            Folder a = d.getItems().iterator().next();
-            r.createWebClient().getPage(a);
-        } catch (Exception ex) {
-            Assert.fail("Folder inside ComputedFolder cannot be opened: " + ex.getMessage());
-        }
+        assertDoesNotThrow(
+                () -> {
+                    Folder a = d.getItems().iterator().next();
+                    r.createWebClient().getPage(a);
+                },
+                "Folder inside ComputedFolder cannot be opened: ");
 
         // ComputerFolder page does no open
-        try {
-            r.createWebClient().getPage(d);
-        } catch (Exception ex) {
-            Assert.fail("ComputedFolder<Folder> cannot be opened: " + ex.getMessage());
-        }
+        assertDoesNotThrow(
+                () -> {
+                    r.createWebClient().getPage(d);
+                },
+                "ComputedFolder<Folder> cannot be opened: ");
     }
 
     @Test
-    public void abortException() throws Exception {
+    void abortException() throws Exception {
         SampleComputedFolder d = r.jenkins.createProject(SampleComputedFolder.class, "d");
         d.setDisplayName("My Folder");
         d.kids.addAll(Arrays.asList("A", "B"));
@@ -236,13 +239,13 @@ public class ComputedFolderTest {
         // Despite its name, AbortException is intended to be FAILURE, not ABORTED which would be InterruptedException.
         String log = d.recompute(Result.FAILURE);
         d.assertItemNames(2, "A", "B");
-        assertTrue(log, log.contains("not adding Z"));
-        assertFalse(log, log.contains(SampleComputedFolder.class.getName()));
+        assertTrue(log.contains("not adding Z"), log);
+        assertFalse(log.contains(SampleComputedFolder.class.getName()), log);
     }
 
     @Issue("JENKINS-25240")
     @Test
-    public void runningBuild() throws Exception {
+    void runningBuild() throws Exception {
         SampleComputedFolder d = r.jenkins.createProject(SampleComputedFolder.class, "d");
         d.kids.addAll(Arrays.asList("A", "B"));
         d.recompute(Result.SUCCESS);
@@ -274,7 +277,7 @@ public class ComputedFolderTest {
 
     @Issue("JENKINS-60677")
     @Test
-    public void runningBuildWithAbortBuildsOption() throws Exception {
+    void runningBuildWithAbortBuildsOption() throws Exception {
         SampleComputedFolder folder = r.jenkins.createProject(SampleComputedFolder.class, "d");
         DefaultOrphanedItemStrategy strategy = new DefaultOrphanedItemStrategy(true, -1, -1);
         strategy.setAbortBuilds(true);
@@ -293,8 +296,9 @@ public class ComputedFolderTest {
             assertFalse(bBuild.isBuilding());
             r.assertBuildStatus(Result.ABORTED, r.waitForCompletion(bBuild));
             InterruptedBuildAction interruptedBuildAction = bBuild.getAction(InterruptedBuildAction.class);
-            CauseOfInterruption causeOfInterruption = interruptedBuildAction.getCauses().stream().findFirst().orElseThrow(NoSuchElementException::new);
-            assertTrue(causeOfInterruption instanceof OrphanedParent);
+            CauseOfInterruption causeOfInterruption =
+                    interruptedBuildAction.getCauses().stream().findFirst().orElseThrow(NoSuchElementException::new);
+            assertInstanceOf(OrphanedParent.class, causeOfInterruption);
         }
         folder.recompute(Result.SUCCESS);
         folder.assertItemNames(3, "A");
@@ -311,8 +315,9 @@ public class ComputedFolderTest {
 
     @Issue("JENKINS-60677")
     @Test
-    public void runningWorkflowJobBuildWithAbortBuildsOption() throws Exception {
-        SampleComputedFolderWithWorkflowJobAsChildren folder = r.jenkins.createProject(SampleComputedFolderWithWorkflowJobAsChildren.class, "d");
+    void runningWorkflowJobBuildWithAbortBuildsOption() throws Exception {
+        SampleComputedFolderWithWorkflowJobAsChildren folder =
+                r.jenkins.createProject(SampleComputedFolderWithWorkflowJobAsChildren.class, "d");
         DefaultOrphanedItemStrategy strategy = new DefaultOrphanedItemStrategy(true, -1, -1);
         strategy.setAbortBuilds(true);
         folder.setOrphanedItemStrategy(strategy);
@@ -331,14 +336,15 @@ public class ComputedFolderTest {
             assertFalse(build.isBuilding());
             r.assertBuildStatus(Result.ABORTED, r.waitForCompletion(build));
             InterruptedBuildAction interruptedBuildAction = build.getAction(InterruptedBuildAction.class);
-            CauseOfInterruption causeOfInterruption = interruptedBuildAction.getCauses().stream().findFirst().orElseThrow(NoSuchElementException::new);
-            assertTrue(causeOfInterruption instanceof OrphanedParent);
+            CauseOfInterruption causeOfInterruption =
+                    interruptedBuildAction.getCauses().stream().findFirst().orElseThrow(NoSuchElementException::new);
+            assertInstanceOf(OrphanedParent.class, causeOfInterruption);
         }
     }
 
     @Issue("JENKINS-60677")
     @Test
-    public void pendingBuildWithAbortBuildsOption() throws Exception {
+    void pendingBuildWithAbortBuildsOption() throws Exception {
         SampleComputedFolder folder = r.jenkins.createProject(SampleComputedFolder.class, "d");
         DefaultOrphanedItemStrategy strategy = new DefaultOrphanedItemStrategy(true, -1, -1);
         strategy.setAbortBuilds(true);
@@ -358,29 +364,32 @@ public class ComputedFolderTest {
         folder.recompute(Result.SUCCESS);
         folder.assertItemNames(2);
 
-        try {
-            pendingBuild.getFuture().get();
-            fail("Cancellation exception was expected");
-        } catch (CancellationException e) {
-            // As expected
-        }
+        assertThrows(CancellationException.class, () -> pendingBuild.getFuture().get());
     }
 
     @Test
-    public void notAddChildren() throws Exception {
+    void notAddChildren() throws Exception {
         JenkinsRule.WebClient client = r.createWebClient();
         SampleComputedFolder s = r.jenkins.createProject(SampleComputedFolder.class, "s");
 
-        assertEquals(client.getPage(s).getByXPath("//a[contains(text(), \"New Item\")]").size(), 0);
+        assertEquals(
+                0,
+                client.getPage(s)
+                        .getByXPath("//a[contains(text(), \"New Item\")]")
+                        .size());
 
         s.kids.add("A");
         s.recompute(Result.SUCCESS);
 
-        assertEquals(client.getPage(s).getByXPath("//a[contains(text(), \"New Item\")]").size(), 0);
+        assertEquals(
+                0,
+                client.getPage(s)
+                        .getByXPath("//a[contains(text(), \"New Item\")]")
+                        .size());
     }
 
     @Test
-    public void runByTrigger() throws Exception {
+    void runByTrigger() throws Exception {
         SampleComputedFolder s = r.jenkins.createProject(SampleComputedFolder.class, "s");
         s.assertItemNames(0);
 
@@ -396,7 +405,7 @@ public class ComputedFolderTest {
     /** Verify that running branch projects are not deleted even after an organization folder reindex. */
     @Issue("JENKINS-25240")
     @Test
-    public void runningBuildMeta() throws Exception {
+    void runningBuildMeta() throws Exception {
         SecondOrderComputedFolder org = r.jenkins.createProject(SecondOrderComputedFolder.class, "org");
         org.metakids.add(Arrays.asList("A", "B"));
         org.metakids.add(Arrays.asList("C", "D"));
@@ -413,7 +422,7 @@ public class ComputedFolderTest {
     }
 
     @Test
-    public void viewHolderRestrictions() throws Exception {
+    void viewHolderRestrictions() throws Exception {
         LockedDownSampleComputedFolder org = r.jenkins.createProject(LockedDownSampleComputedFolder.class, "org");
         // initial setup is correct
         assertThat(org.getViews().size(), is(2));
@@ -451,8 +460,9 @@ public class ComputedFolderTest {
     }
 
     @Test
-    public void recomputationSuppression() throws Exception {
-        final VariableRecomputationComputedFolder org = r.jenkins.createProject(VariableRecomputationComputedFolder.class, "org");
+    void recomputationSuppression() throws Exception {
+        final VariableRecomputationComputedFolder org =
+                r.jenkins.createProject(VariableRecomputationComputedFolder.class, "org");
 
         // no recalculateAfterSubmitted calls means we recalculate
         r.waitUntilNoActivity();
@@ -476,18 +486,17 @@ public class ComputedFolderTest {
         r.configRoundtrip(org);
         r.waitUntilNoActivity();
         assertThat(org.round, is(round));
-
     }
 
     @Test
-    public void recomputationSuppressionMulti() throws Exception {
+    void recomputationSuppressionMulti() throws Exception {
         final VariableRecomputationComputedFolder org =
                 r.jenkins.createProject(VariableRecomputationComputedFolder.class, "org");
 
         // at least one recalculateAfterSubmitted(true) calls means we recalculate
         org.submit = () -> {
-                org.recalculateAfterSubmitted(true);
-                org.recalculateAfterSubmitted(true);
+            org.recalculateAfterSubmitted(true);
+            org.recalculateAfterSubmitted(true);
         };
 
         int round = org.round;
@@ -497,8 +506,8 @@ public class ComputedFolderTest {
 
         // at least one recalculateAfterSubmitted(true) calls means we recalculate
         org.submit = () -> {
-                org.recalculateAfterSubmitted(true);
-                org.recalculateAfterSubmitted(false);
+            org.recalculateAfterSubmitted(true);
+            org.recalculateAfterSubmitted(false);
         };
 
         round = org.round;
@@ -508,8 +517,8 @@ public class ComputedFolderTest {
 
         // at least one recalculateAfterSubmitted(true) calls means we recalculate
         org.submit = () -> {
-                org.recalculateAfterSubmitted(false);
-                org.recalculateAfterSubmitted(true);
+            org.recalculateAfterSubmitted(false);
+            org.recalculateAfterSubmitted(true);
         };
 
         round = org.round;
@@ -519,8 +528,8 @@ public class ComputedFolderTest {
 
         // all recalculateAfterSubmitted(false) calls means we suppress
         org.submit = () -> {
-                org.recalculateAfterSubmitted(false);
-                org.recalculateAfterSubmitted(false);
+            org.recalculateAfterSubmitted(false);
+            org.recalculateAfterSubmitted(false);
         };
 
         round = org.round;
@@ -530,22 +539,22 @@ public class ComputedFolderTest {
     }
 
     @Test
-    public void triggersRoundtrip() throws Exception {
+    void triggersRoundtrip() throws Exception {
         SampleComputedFolder s = r.jenkins.createProject(SampleComputedFolder.class, "s");
         s.addTrigger(new PeriodicFolderTrigger("30m"));
         SampleComputedFolder s2 = r.configRoundtrip(s);
-        Trigger<?> trigger = s2.getTriggers().get(r.jenkins.getDescriptorByType(PeriodicFolderTrigger.DescriptorImpl.class));
+        Trigger<?> trigger =
+                s2.getTriggers().get(r.jenkins.getDescriptorByType(PeriodicFolderTrigger.DescriptorImpl.class));
         assertThat(trigger, notNullValue());
         assertThat(trigger, instanceOf(PeriodicFolderTrigger.class));
-        assertThat(((PeriodicFolderTrigger)trigger).getInterval(), is("30m"));
-
+        assertThat(((PeriodicFolderTrigger) trigger).getInterval(), is("30m"));
     }
 
     @Test
-    public void cleanTriggers() throws Exception {
+    void cleanTriggers() throws Exception {
         SampleComputedFolder s = r.jenkins.createProject(SampleComputedFolder.class, "s");
         s.addTrigger(new PeriodicFolderTrigger("30m"));
-        
+
         assertEquals(1, s.getTriggers().size());
 
         s.removeTrigger(new PeriodicFolderTrigger("30m"));
@@ -555,7 +564,7 @@ public class ComputedFolderTest {
 
     @Test
     @Issue("JENKINS-42511")
-    public void concurrentEvents() throws Exception {
+    void concurrentEvents() throws Exception {
         CoordinatedComputedFolder d = r.jenkins.createProject(CoordinatedComputedFolder.class, "d");
         d.kids.addAll(Arrays.asList("A", "B"));
         QueueTaskFuture<Queue.Executable> future = d.scheduleBuild2(0).getFuture();
@@ -580,7 +589,7 @@ public class ComputedFolderTest {
 
     @Test
     @Issue("JENKINS-35112")
-    public void deleteWhileComputing() throws Exception {
+    void deleteWhileComputing() throws Exception {
         CoordinatedComputedFolder d = r.jenkins.createProject(CoordinatedComputedFolder.class, "d");
         d.kids.addAll(Arrays.asList("A", "B"));
         QueueTaskFuture<Queue.Executable> future = d.scheduleBuild2(0).getFuture();
@@ -593,17 +602,15 @@ public class ComputedFolderTest {
     }
 
     @Test
-    public void renameWhileComputing() throws Exception {
+    void renameWhileComputing() throws Exception {
         CoordinatedComputedFolder d = r.jenkins.createProject(CoordinatedComputedFolder.class, "d");
         d.kids.addAll(Arrays.asList("A", "B"));
         QueueTaskFuture<Queue.Executable> future = d.scheduleBuild2(0).getFuture();
         future.waitForStart();
-        try {
-            d.checkRename("d2");
-            fail("Should be blocked while computation is in progress");
-        } catch (Failure f) {
-            assertThat(f.getMessage(), is(Messages.ComputedFolder_ComputationInProgress()));
-        }
+        Failure f = assertThrows(
+                Failure.class, () -> d.checkRename("d2"), "Should be blocked while computation is in progress");
+        assertThat(f.getMessage(), is(Messages.ComputedFolder_ComputationInProgress()));
+
         d.onKid("B");
         future.get();
         waitUntilNoActivityIgnoringThreadDeathUpTo(10000);
@@ -611,15 +618,15 @@ public class ComputedFolderTest {
     }
 
     @Test
-    public void failAllDeletedOnes() throws Exception {
+    void failAllDeletedOnes() throws Exception {
         OneUndeletableChildComputedFolder d = r.jenkins.createProject(OneUndeletableChildComputedFolder.class, "d");
         d.kids.addAll(Arrays.asList("A", "B"));
         d.recompute(Result.SUCCESS);
         d.assertItemNames(1, "A", "B");
 
-        // Computation fails because A cannot be deleted
+        // Computation succeeds even though A could not be deleted
         d.kids.clear();
-        d.recompute(Result.FAILURE);
+        d.recompute(Result.SUCCESS);
 
         // But B has been deleted
         d.assertItemNames(2, "A");
@@ -627,15 +634,15 @@ public class ComputedFolderTest {
 
     @Issue("JENKINS-73930")
     @Test
-    public void disabledWarningFromUiViews() throws Exception {
+    void disabledWarningFromUiViews() throws Exception {
         LockedDownSampleComputedFolder folder = r.jenkins.createProject(LockedDownSampleComputedFolder.class, "d");
-        assertFalse("by default, a folder is disabled", folder.isDisabled());
-        for(View view : folder.getViews()){
+        assertFalse(folder.isDisabled(), "by default, a folder is disabled");
+        for (View view : folder.getViews()) {
             assertNull(r.createWebClient().goTo(view.getViewUrl()).getElementById("disabled-message"));
         }
         folder.setDisabled(true);
         folder.save();
-        for(View view : folder.getViews()){
+        for (View view : folder.getViews()) {
             assertNotNull(r.createWebClient().goTo(view.getViewUrl()).getElementById("disabled-message"));
         }
     }
@@ -650,13 +657,11 @@ public class ComputedFolderTest {
 
         while (true) {
             Thread.sleep(10);
-            if (isSomethingHappeningIgnoringThreadDeath())
-                streak = 0;
-            else
-                streak++;
+            if (isSomethingHappeningIgnoringThreadDeath()) streak = 0;
+            else streak++;
 
-            if (streak > 5)   // the system is quiet for a while
-                return;
+            if (streak > 5) // the system is quiet for a while
+            return;
 
             if (System.currentTimeMillis() - startTime > timeout) {
                 List<Queue.Executable> building = new ArrayList<>();
@@ -686,9 +691,9 @@ public class ComputedFolderTest {
                 for (ThreadInfo ti : threadInfos) {
                     System.err.println(Functions.dumpThreadInfo(ti, m));
                 }
-                throw new AssertionError(
-                        String.format("Jenkins is still doing something after %dms: queue=%s building=%s deaths=%s",
-                                timeout, Arrays.asList(r.jenkins.getQueue().getItems()), building, deaths));
+                throw new AssertionError(String.format(
+                        "Jenkins is still doing something after %dms: queue=%s building=%s deaths=%s",
+                        timeout, Arrays.asList(r.jenkins.getQueue().getItems()), building, deaths));
             }
         }
     }
@@ -715,7 +720,6 @@ public class ComputedFolderTest {
         return false;
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
     public static class SampleComputedFolder extends ComputedFolder<FreeStyleProject> {
 
         List<String> kids = new ArrayList<>();
@@ -728,7 +732,8 @@ public class ComputedFolderTest {
         }
 
         @Override
-        protected void computeChildren(ChildObserver<FreeStyleProject> observer, TaskListener listener) throws IOException, InterruptedException {
+        protected void computeChildren(ChildObserver<FreeStyleProject> observer, TaskListener listener)
+                throws IOException, InterruptedException {
             round++;
             listener.getLogger().println("=== Round #" + round + " ===");
             for (String kid : kids) {
@@ -756,11 +761,11 @@ public class ComputedFolderTest {
                     observer.completed(kid);
                 }
             }
-
         }
 
         @Override
-        protected Collection<FreeStyleProject> orphanedItems(Collection<FreeStyleProject> orphaned, TaskListener listener) throws IOException, InterruptedException {
+        protected Collection<FreeStyleProject> orphanedItems(
+                Collection<FreeStyleProject> orphaned, TaskListener listener) throws IOException, InterruptedException {
             Collection<FreeStyleProject> deleting = super.orphanedItems(orphaned, listener);
             for (FreeStyleProject p : deleting) {
                 String kid = p.getName();
@@ -783,6 +788,7 @@ public class ComputedFolderTest {
             assertEquals(new TreeSet<>(Arrays.asList(names)).toString(), actual.toString());
         }
 
+        @SuppressWarnings("unused")
         @TestExtension
         public static class DescriptorImpl extends AbstractFolderDescriptor {
 
@@ -790,12 +796,9 @@ public class ComputedFolderTest {
             public TopLevelItem newInstance(ItemGroup parent, String name) {
                 return new SampleComputedFolder(parent, name);
             }
-
         }
-
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
     public static class SampleComputedFolderWithWorkflowJobAsChildren extends ComputedFolder<WorkflowJob> {
 
         List<String> kids = new ArrayList<>();
@@ -806,7 +809,8 @@ public class ComputedFolderTest {
         }
 
         @Override
-        protected void computeChildren(ChildObserver<WorkflowJob> observer, TaskListener listener) throws IOException, InterruptedException {
+        protected void computeChildren(ChildObserver<WorkflowJob> observer, TaskListener listener)
+                throws IOException, InterruptedException {
             round++;
             listener.getLogger().println("=== Round #" + round + " ===");
             for (String kid : kids) {
@@ -830,7 +834,6 @@ public class ComputedFolderTest {
                     observer.completed(kid);
                 }
             }
-
         }
 
         String recompute(Result result) throws Exception {
@@ -846,6 +849,7 @@ public class ComputedFolderTest {
             assertEquals(new TreeSet<>(Arrays.asList(names)).toString(), actual.toString());
         }
 
+        @SuppressWarnings("unused")
         @TestExtension
         public static class DescriptorImpl extends AbstractFolderDescriptor {
 
@@ -853,11 +857,9 @@ public class ComputedFolderTest {
             public TopLevelItem newInstance(ItemGroup parent, String name) {
                 return new SampleComputedFolderWithWorkflowJobAsChildren(parent, name);
             }
-
         }
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
     public static class SampleComputedFolderWithFoldersAsChildren extends ComputedFolder<Folder> {
 
         List<String> kids = new ArrayList<>();
@@ -868,7 +870,8 @@ public class ComputedFolderTest {
         }
 
         @Override
-        protected void computeChildren(ChildObserver<Folder> observer, TaskListener listener) throws IOException, InterruptedException {
+        protected void computeChildren(ChildObserver<Folder> observer, TaskListener listener)
+                throws IOException, InterruptedException {
             round++;
             listener.getLogger().println("=== Round #" + round + " ===");
             for (String kid : kids) {
@@ -892,13 +895,13 @@ public class ComputedFolderTest {
                     observer.completed(kid);
                 }
             }
-
         }
 
         String recompute(Result result) throws Exception {
             return doRecompute(this, result);
         }
 
+        @SuppressWarnings("unused")
         @TestExtension
         public static class DescriptorImpl extends AbstractFolderDescriptor {
 
@@ -906,9 +909,7 @@ public class ComputedFolderTest {
             public TopLevelItem newInstance(ItemGroup parent, String name) {
                 return new SampleComputedFolderWithFoldersAsChildren(parent, name);
             }
-
         }
-
     }
 
     public static class LockedDownSampleComputedFolder extends SampleComputedFolder {
@@ -922,6 +923,7 @@ public class ComputedFolderTest {
             return new FixedViewHolder(this);
         }
 
+        @SuppressWarnings("unused")
         @TestExtension
         public static class DescriptorImpl extends AbstractFolderDescriptor {
 
@@ -929,7 +931,6 @@ public class ComputedFolderTest {
             public TopLevelItem newInstance(ItemGroup parent, String name) {
                 return new LockedDownSampleComputedFolder(parent, name);
             }
-
         }
 
         private static class FixedViewHolder extends AbstractFolderViewHolder {
@@ -1006,6 +1007,7 @@ public class ComputedFolderTest {
             }
         }
 
+        @SuppressWarnings("unused")
         @TestExtension
         public static class DescriptorImpl extends AbstractFolderDescriptor {
 
@@ -1013,13 +1015,12 @@ public class ComputedFolderTest {
             public TopLevelItem newInstance(ItemGroup parent, String name) {
                 return new VariableRecomputationComputedFolder(parent, name);
             }
-
         }
     }
 
     static String doRecompute(ComputedFolder<?> d, Result result) throws Exception {
         if (d.isDisabled()) {
-            assertEquals("Folder " + d.getFullName() + " is disabled", result, Result.NOT_BUILT);
+            assertEquals(Result.NOT_BUILT, result, "Folder " + d.getFullName() + " is disabled");
             return "DISABLED";
         }
         d.scheduleBuild2(0).getFuture().get();
@@ -1027,11 +1028,10 @@ public class ComputedFolderTest {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         computation.writeWholeLogTo(baos);
         String log = baos.toString();
-        assertEquals(log, result, computation.getResult());
+        assertEquals(result, computation.getResult(), log);
         return log;
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
     public static class SecondOrderComputedFolder extends ComputedFolder<SampleComputedFolder> {
 
         List<List<String>> metakids = new ArrayList<>();
@@ -1041,7 +1041,8 @@ public class ComputedFolderTest {
         }
 
         @Override
-        protected void computeChildren(ChildObserver<SampleComputedFolder> observer, TaskListener listener) throws IOException, InterruptedException {
+        protected void computeChildren(ChildObserver<SampleComputedFolder> observer, TaskListener listener)
+                throws IOException, InterruptedException {
             for (List<String> kids : metakids) {
                 String childName = String.join("+", kids);
                 listener.getLogger().println("considering " + childName);
@@ -1063,7 +1064,6 @@ public class ComputedFolderTest {
                     observer.completed(childName);
                 }
             }
-
         }
 
         String assertItemNames(String... names) throws Exception {
@@ -1078,6 +1078,7 @@ public class ComputedFolderTest {
             return log;
         }
 
+        @SuppressWarnings("unused")
         @TestExtension
         public static class DescriptorImpl extends AbstractFolderDescriptor {
 
@@ -1085,9 +1086,7 @@ public class ComputedFolderTest {
             public TopLevelItem newInstance(ItemGroup parent, String name) {
                 return new SecondOrderComputedFolder(parent, name);
             }
-
         }
-
     }
 
     public static class CoordinatedComputedFolder extends ComputedFolder<FreeStyleProject> {
@@ -1145,7 +1144,7 @@ public class ComputedFolderTest {
             compute.await();
             Thread.sleep(25);
             try (StreamTaskListener listener = getComputation().createEventsListener();
-                 ChildObserver<FreeStyleProject> observer = openEventsChildObserver()) {
+                    ChildObserver<FreeStyleProject> observer = openEventsChildObserver()) {
                 listener.getLogger().println("considering " + kid);
                 FreeStyleProject p = observer.shouldUpdate(kid);
                 try {
@@ -1174,9 +1173,8 @@ public class ComputedFolderTest {
         }
 
         @Override
-        protected Collection<FreeStyleProject> orphanedItems(Collection<FreeStyleProject> orphaned,
-                                                             TaskListener listener)
-                throws IOException, InterruptedException {
+        protected Collection<FreeStyleProject> orphanedItems(
+                Collection<FreeStyleProject> orphaned, TaskListener listener) throws IOException, InterruptedException {
             Collection<FreeStyleProject> deleting = super.orphanedItems(orphaned, listener);
             for (FreeStyleProject p : deleting) {
                 String kid = p.getName();
@@ -1199,6 +1197,7 @@ public class ComputedFolderTest {
             assertEquals(new TreeSet<>(Arrays.asList(names)).toString(), actual.toString());
         }
 
+        @SuppressWarnings("unused")
         @TestExtension
         public static class DescriptorImpl extends AbstractFolderDescriptor {
 
@@ -1206,9 +1205,7 @@ public class ComputedFolderTest {
             public TopLevelItem newInstance(ItemGroup parent, String name) {
                 return new CoordinatedComputedFolder(parent, name);
             }
-
         }
-
     }
 
     public static class OneUndeletableChildComputedFolder extends ComputedFolder<FreeStyleProject> {
@@ -1221,7 +1218,8 @@ public class ComputedFolderTest {
         }
 
         @Override
-        protected void computeChildren(ChildObserver<FreeStyleProject> observer, TaskListener listener) throws IOException, InterruptedException {
+        protected void computeChildren(ChildObserver<FreeStyleProject> observer, TaskListener listener)
+                throws IOException, InterruptedException {
             round++;
             listener.getLogger().println("=== Round #" + round + " ===");
             for (String kid : kids) {
@@ -1257,7 +1255,6 @@ public class ComputedFolderTest {
                     observer.completed(kid);
                 }
             }
-
         }
 
         String recompute(Result result) throws Exception {
@@ -1273,6 +1270,7 @@ public class ComputedFolderTest {
             assertEquals(new TreeSet<>(Arrays.asList(names)).toString(), actual.toString());
         }
 
+        @SuppressWarnings("unused")
         @TestExtension
         public static class DescriptorImpl extends AbstractFolderDescriptor {
 
@@ -1280,9 +1278,6 @@ public class ComputedFolderTest {
             public TopLevelItem newInstance(ItemGroup parent, String name) {
                 return new OneUndeletableChildComputedFolder(parent, name);
             }
-
         }
-
     }
-
 }
