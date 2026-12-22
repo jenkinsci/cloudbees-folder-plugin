@@ -113,7 +113,9 @@ public class DefaultOrphanedItemStrategy extends OrphanedItemStrategy {
      */
     private Object readResolve() throws ObjectStreamException {
         if (daysToKeep == 0 || numToKeep == 0) {
-            return new DefaultOrphanedItemStrategy(pruneDeadBranches, daysToKeep, numToKeep);
+            var migrated = new DefaultOrphanedItemStrategy(pruneDeadBranches, daysToKeep, numToKeep);
+            migrated.setAbortBuilds(this.abortBuilds);
+            return migrated;
         }
         return this;
     }
