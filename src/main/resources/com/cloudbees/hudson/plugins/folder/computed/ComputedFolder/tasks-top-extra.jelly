@@ -27,7 +27,7 @@ THE SOFTWARE.
 
     <j:set var="computation" value="${it.computation}"/>
 
-    <j:if test="${h.hasPermission(it, it.BUILD) and it.buildable}">
+    <j:if test="${h.hasPermission(it, it.scanPermission) and it.buildable}">
         <l:task icon="icon-clock icon-md" href="${rootURL}/${it.url}build?delay=0" post="true" title="${%computeNow(computation.displayName)}"/>
     </j:if>
     <l:task icon="icon-terminal icon-md" href="${rootURL}/${computation.url}console" title="${%computeLog(computation.displayName)}">
