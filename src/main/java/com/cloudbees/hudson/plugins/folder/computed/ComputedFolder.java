@@ -31,6 +31,8 @@ import edu.umd.cs.findbugs.annotations.NonNull;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import hudson.ExtensionList;
 import hudson.Util;
+import hudson.init.InitMilestone;
+import hudson.init.Initializer;
 import hudson.model.Action;
 import hudson.model.BuildableItem;
 import hudson.model.Cause;
@@ -49,6 +51,8 @@ import hudson.model.TaskListener;
 import hudson.model.TopLevelItem;
 import hudson.model.listeners.ItemListener;
 import hudson.model.queue.CauseOfBlockage;
+import hudson.security.Permission;
+import hudson.security.PermissionScope;
 import hudson.triggers.TimerTrigger;
 import hudson.triggers.Trigger;
 import hudson.triggers.TriggerDescriptor;
@@ -73,6 +77,7 @@ import java.util.logging.Logger;
 import jenkins.model.Jenkins;
 import jenkins.model.ParameterizedJobMixIn;
 import jenkins.triggers.TriggeredItem;
+import jenkins.util.SystemProperties;
 import jenkins.util.TimeDuration;
 import net.jcip.annotations.GuardedBy;
 import net.sf.json.JSONObject;
@@ -105,6 +110,36 @@ public abstract class ComputedFolder<I extends TopLevelItem> extends AbstractFol
      * Our logger.
      */
     private static final Logger LOGGER = Logger.getLogger(ComputedFolder.class.getName());
+
+    /**
+     * Permission to trigger a recomputation (for example "Scan Multibranch Pipeline Now" or
+     * "Scan Organization Now") from the UI or the REST API.
+     * <p>
+     * Disabled by default, in which case {@link Item#BUILD} keeps controlling recomputation as before.
+     * Enable it with the system property {@code com.cloudbees.hudson.plugins.folder.computed.ComputedFolder.scanPermission=true}
+     * to let administrators allow users to build the child items without letting them recompute the folder.
+     * It is implied by {@link Item#CONFIGURE}, since saving the configuration of a computed folder already
+     * triggers a recomputation.
+     *
+     * @see #getScanPermission()
+     */
+    public static final Permission SCAN = new Permission(
+            Item.PERMISSIONS,
+            "Scan",
+            Messages._ComputedFolder_ScanPermission_Description(),
+            Item.CONFIGURE,
+            SystemProperties.getBoolean(ComputedFolder.class.getName() + ".scanPermission"),
+            new PermissionScope[] {PermissionScope.ITEM});
+
+    /**
+     * Makes sure {@link #SCAN} is registered before the security configuration is loaded,
+     * otherwise grants of this permission would be dropped on startup.
+     */
+    @Restricted(DoNotUse.class)
+    @Initializer(after = InitMilestone.PLUGINS_STARTED, before = InitMilestone.EXTENSIONS_AUGMENTED)
+    public static void registerScanPermission() {
+        LOGGER.log(Level.FINE, "Registered permission {0}", SCAN.getId());
+    }
 
     /**
      * Our {@link OrphanedItemStrategy}
@@ -588,9 +623,19 @@ public abstract class ComputedFolder<I extends TopLevelItem> extends AbstractFol
         return true;
     }
 
+    /**
+     * Returns the permission required to trigger a recomputation of this folder.
+     *
+     * @return {@link #SCAN} when it is enabled, otherwise {@link Item#BUILD}.
+     */
+    @NonNull
+    public Permission getScanPermission() {
+        return SCAN.getEnabled() ? SCAN : BUILD;
+    }
+
     @RequirePOST
     public HttpResponse doBuild(@QueryParameter TimeDuration delay) {
-        checkPermission(BUILD);
+        checkPermission(getScanPermission());
         if (!isBuildable()) {
             throw HttpResponses.error(
                     HttpServletResponse.SC_INTERNAL_SERVER_ERROR,

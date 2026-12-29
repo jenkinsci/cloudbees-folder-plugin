@@ -46,6 +46,7 @@ import hudson.model.Executor;
 import hudson.model.Failure;
 import hudson.model.FreeStyleBuild;
 import hudson.model.FreeStyleProject;
+import hudson.model.Item;
 import hudson.model.ItemGroup;
 import hudson.model.ListView;
 import hudson.model.MyView;
@@ -58,6 +59,7 @@ import hudson.model.View;
 import hudson.model.ViewGroup;
 import hudson.model.labels.LabelAtom;
 import hudson.model.queue.QueueTaskFuture;
+import hudson.security.Permission;
 import hudson.triggers.TimerTrigger;
 import hudson.triggers.Trigger;
 import hudson.util.StreamTaskListener;
@@ -67,6 +69,7 @@ import jakarta.servlet.ServletException;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.lang.management.ThreadInfo;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -83,6 +86,8 @@ import java.util.concurrent.TimeUnit;
 import jenkins.model.CauseOfInterruption;
 import jenkins.model.InterruptedBuildAction;
 import jenkins.model.Jenkins;
+import org.htmlunit.HttpMethod;
+import org.htmlunit.WebRequest;
 import org.htmlunit.html.DomElement;
 import org.htmlunit.html.HtmlPage;
 import org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition;
@@ -93,6 +98,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.jvnet.hudson.test.Issue;
 import org.jvnet.hudson.test.JenkinsRule;
+import org.jvnet.hudson.test.MockAuthorizationStrategy;
 import org.jvnet.hudson.test.SleepBuilder;
 import org.jvnet.hudson.test.TestExtension;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
@@ -718,6 +724,73 @@ class ComputedFolderTest {
             }
         }
         return false;
+    }
+
+    @Test
+    void scanPermissionIsRegisteredAndDisabledByDefault() {
+        assertSame(ComputedFolder.SCAN, Permission.fromId("hudson.model.Item.Scan"));
+        assertFalse(ComputedFolder.SCAN.getEnabled());
+    }
+
+    @Test
+    void recomputeRequiresBuildPermissionByDefault() throws Exception {
+        SampleComputedFolder d = createFolderWithSecurity();
+        assertSame(Item.BUILD, d.getScanPermission());
+        assertRecompute(d, "builder", true);
+        assertRecompute(d, "scanner", false);
+        assertRecompute(d, "reader", false);
+    }
+
+    @Test
+    void recomputeRequiresScanPermissionWhenEnabled() throws Exception {
+        ComputedFolder.SCAN.setEnabled(true);
+        try {
+            SampleComputedFolder d = createFolderWithSecurity();
+            assertSame(ComputedFolder.SCAN, d.getScanPermission());
+            assertRecompute(d, "builder", false);
+            assertRecompute(d, "scanner", true);
+            assertRecompute(d, "configurer", true);
+            assertRecompute(d, "reader", false);
+        } finally {
+            ComputedFolder.SCAN.setEnabled(false);
+        }
+    }
+
+    private SampleComputedFolder createFolderWithSecurity() throws Exception {
+        SampleComputedFolder d = r.jenkins.createProject(SampleComputedFolder.class, "d");
+        r.waitUntilNoActivity();
+        r.jenkins.setSecurityRealm(r.createDummySecurityRealm());
+        r.jenkins.setAuthorizationStrategy(new MockAuthorizationStrategy()
+                .grant(Jenkins.READ, Item.READ)
+                .everywhere()
+                .toEveryone()
+                .grant(Item.BUILD)
+                .everywhere()
+                .to("builder")
+                .grant(ComputedFolder.SCAN)
+                .everywhere()
+                .to("scanner")
+                .grant(Item.CONFIGURE)
+                .everywhere()
+                .to("configurer"));
+        return d;
+    }
+
+    private void assertRecompute(SampleComputedFolder d, String user, boolean allowed) throws Exception {
+        int round = d.round;
+        try (JenkinsRule.WebClient wc =
+                r.createWebClient().withThrowExceptionOnFailingStatusCode(false).login(user)) {
+            HtmlPage page = wc.getPage(d);
+            assertEquals(
+                    allowed,
+                    page.getWebResponse().getContentAsString().contains(d.getUrl() + "build?delay=0"),
+                    "scan link shown to " + user);
+            WebRequest request = new WebRequest(new URL(r.getURL(), d.getUrl() + "build"), HttpMethod.POST);
+            int status = wc.getPage(wc.addCrumb(request)).getWebResponse().getStatusCode();
+            assertEquals(allowed ? 200 : 403, status, "scan request status for " + user);
+        }
+        r.waitUntilNoActivity();
+        assertEquals(allowed ? round + 1 : round, d.round, "recomputed by " + user);
     }
 
     public static class SampleComputedFolder extends ComputedFolder<FreeStyleProject> {
