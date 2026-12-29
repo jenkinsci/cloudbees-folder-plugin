@@ -35,12 +35,13 @@
     <changelist>999999-SNAPSHOT</changelist>
     <gitHubRepo>jenkinsci/${project.artifactId}-plugin</gitHubRepo>
     <!-- https://www.jenkins.io/doc/developer/plugin-development/choosing-jenkins-baseline/ -->
-    <jenkins.baseline>2.528</jenkins.baseline>
-    <jenkins.version>${jenkins.baseline}.1</jenkins.version>
+    <jenkins.baseline>2.592</jenkins.baseline>
+    <jenkins.version>${jenkins.baseline}</jenkins.version>
     <no-test-jar>false</no-test-jar>
     <hpi.compatibleSinceVersion>5.2</hpi.compatibleSinceVersion>
     <ban-junit4-imports.skip>false</ban-junit4-imports.skip>
     <spotless.check.skip>false</spotless.check.skip>
+    <useBeta>true</useBeta>
   </properties>
 
   <dependencyManagement>
@@ -48,7 +49,7 @@
       <dependency>
         <groupId>io.jenkins.tools.bom</groupId>
         <artifactId>bom-${jenkins.baseline}.x</artifactId>
-        <version>5659.vecf9e2dc5a_ed</version>
+        <version>7697.v3f53f37cb_358</version>
         <type>pom</type>
         <scope>import</scope>
       </dependency>
