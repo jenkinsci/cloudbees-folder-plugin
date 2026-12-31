@@ -275,6 +275,22 @@ class ComputedFolderTest {
         d.assertItemNames(5);
     }
 
+    @Test
+    void reloadPreservesAbortBuildsWithZeroRetention() throws Exception {
+        var folder = r.jenkins.createProject(SampleComputedFolder.class, "d");
+        // Use the string constructor so daysToKeep is still zero when readResolve() runs
+        var strategy = new DefaultOrphanedItemStrategy(true, "0", "1");
+        strategy.setAbortBuilds(true);
+        folder.setOrphanedItemStrategy(strategy);
+        folder.save();
+
+        folder.doReload();
+
+        var loaded = (DefaultOrphanedItemStrategy) folder.getOrphanedItemStrategy();
+        assertEquals(-1, loaded.getDaysToKeep());
+        assertTrue(loaded.isAbortBuilds());
+    }
+
     @Issue("JENKINS-60677")
     @Test
     void runningBuildWithAbortBuildsOption() throws Exception {
